@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>CartaScan</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<button id="intro" aria-label="Entrar a CartaScan">
+  <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="56" fill="#7b3fe4"/><circle cx="60" cy="60" r="38" fill="none" stroke="#c9a8ff" stroke-width="4" stroke-dasharray="40 20"/><rect x="43" y="36" width="34" height="48" rx="5" fill="#fff"/><path d="M35 60H85" stroke="#4ff0d0" stroke-width="4" stroke-linecap="round"/></svg>
+  <span>CartaScan</span>
+</button>
+<button id="thumb" hidden><img id="thumbimg" alt="Carta escaneada">Tu carta</button>
+<main>
+  <header><h1>CartaScan</h1></header>
+  <div id="view" hidden>
+    <video id="video" playsinline muted autoplay></video>
+    <img id="photo" alt="Foto analizada" hidden>
+    <div id="layer" hidden>
+      <img id="barTop" class="bar" alt=""><img id="barBot" class="bar" alt="">
+      <div id="tag"></div>
+      <figure id="ref"><img id="refimg" alt="Carta de referencia" hidden><figcaption id="refmsg"></figcaption></figure>
+    </div>
+  </div>
+  <p id="status" role="status">Pon la carta sobre un fondo liso que contraste.</p>
+  <button class="btn" id="live">Escanear en vivo</button>
+  <label class="btn sec">Tomar foto de la carta<input class="file" id="cam" type="file" accept="image/*" capture="environment"></label>
+  <label class="btn sec">Elegir de la galería<input class="file" id="gal" type="file" accept="image/*"></label>
+  <section>
+    <h2>Datos de la carta</h2>
+    <label>Nombre<input id="nombre"></label>
+    <label>Número<input id="numero" placeholder="4/102"></label>
+    <label>Colección<input id="set" placeholder="Base Set"></label>
+    <label>Rareza<input id="rareza"></label>
+    <label>Idioma (en, es, ja)<input id="idioma" placeholder="en"></label>
+    <label>Variante<input id="variante"></label>
+    <label>Tipo<select id="tipo"></select></label>
+    <button class="btn" id="go">Buscar precios e imagen</button>
+    <p id="result"></p>
+    <div id="links"></div>
+  </section>
+  <section id="histbox" hidden><h2>Últimas búsquedas</h2><div id="hist"></div></section>
+  <details id="settings">
+    <summary>Ajustes y claves</summary>
+    <label>Clave de Gemini<input id="gkey" type="password" autocomplete="off"></label>
+    <label>Clave de PokemonPriceTracker<input id="pkey" type="password" autocomplete="off"></label>
+    <label>Modelo de Gemini<input id="model"></label>
+    <p>Las claves se guardan solo en este teléfono.</p>
+  </details>
+</main>
+<script src="detect.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "appId": "cl.cartascan.app",
+  "appName": "CartaScan",
+  "webDir": "www",
+  "plugins": { "CapacitorHttp": { "enabled": true } }
+}

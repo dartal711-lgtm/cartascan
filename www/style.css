@@ -1,0 +1,25 @@
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#10131d;color:#eceef6;font:15px/1.5 system-ui,sans-serif}
+main{max-width:520px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 12px) 14px 170px;display:flex;flex-direction:column;gap:12px}
+h1{margin:0;font-size:24px}h2{margin:0;font-size:17px}p{margin:0;color:#a3aac0;font-size:13px}
+section,details{display:flex;flex-direction:column;gap:10px;background:#1a1f2e;border-radius:12px;padding:14px}
+label:not(.btn){display:flex;flex-direction:column;font-size:13px;color:#a3aac0}
+input,select{font:16px system-ui;padding:9px;border-radius:8px;border:1px solid #313850;background:#10131d;color:#eceef6;margin-bottom:6px}
+.btn{font:600 16px system-ui;border-radius:10px;padding:13px;border:1px solid #8ea2ff;background:#8ea2ff;color:#10131d;text-align:center}
+.btn.sec{background:transparent;color:#8ea2ff}.btn:disabled{opacity:.5}
+.file{position:absolute;opacity:0;width:1px;height:1px}
+a{color:#8ea2ff;display:block}
+#view{position:relative;width:100%;overflow:hidden;border-radius:12px;background:#000}
+#video,#photo{display:block;width:100%;height:auto}
+#layer{position:absolute;inset:0;pointer-events:none}
+.bar{position:absolute;left:0;top:0;transform-origin:0 0}
+#tag{position:absolute;transform:translateX(-50%);background:rgba(8,10,18,.82);color:#fff;border-radius:10px;padding:5px 9px;font:600 12px/1.45 system-ui;white-space:nowrap;font-variant-numeric:tabular-nums}
+#tag b{display:inline-block;min-width:46px}#tag .g8{color:#b9bec9}#tag .g9{color:#6fb1ff}#tag .g10{color:#ffcf3f}#tag small{display:block;color:#aab;font-size:9px}
+#ref{position:absolute;margin:0;width:22%;text-align:center}
+#refimg{display:block;width:100%;height:auto;border-radius:7px;border:2px solid var(--type,#8ea2ff);box-shadow:0 3px 10px #000a}
+#refmsg:not(:empty){background:rgba(8,10,18,.82);border-radius:7px;font-size:10px;padding:4px}
+#thumb{position:fixed;z-index:5;left:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);width:84px;padding:4px;border-radius:10px;border:2px solid #8ea2ff;background:#1a1f2e;color:#eceef6;font:600 11px system-ui}
+#thumb img{display:block;width:100%;border-radius:6px}#thumb.big{width:min(300px,85vw)}
+#intro{position:fixed;inset:0;z-index:20;border:0;background:#17102b;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;font:700 34px system-ui}
+#intro svg{width:150px;height:150px;animation:pop .7s ease-out}
+@keyframes pop{from{transform:scale(.6) rotate(-90deg)}to{transform:none}}
