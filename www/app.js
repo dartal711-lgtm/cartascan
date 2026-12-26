@@ -97,9 +97,11 @@ function showInfo(c) {
 }
 
 async function lookup(c, snapshot) {
+  if (snapshot) c.foto = snapshot.thumb;
   const t = ++token;
   card = c; setStyle(c.especial || c.tipo); showInfo(c); paintPrices(null, true);
-  if (snapshot) $('thumbimg').src = snapshot; else $('thumbimg').removeAttribute('src');
+  const own = snapshot?.url || c.img || c.foto;
+  if (own) $('thumbimg').src = own; else $('thumbimg').removeAttribute('src');
   $('result').textContent = 'Buscando…'; $('links').textContent = ''; place();
   // Primero la imagen: también entrega el nombre del set para buscar el precio
   const found = await Data.image(c).catch(() => null);
@@ -108,6 +110,7 @@ async function lookup(c, snapshot) {
     const img = new Image();
     img.onload = () => { if (t === token) $('thumbimg').src = found.url; };
     img.src = found.url;
+    c.img = found.url;
     if (!c.set && found.set) { c.set = found.set; $('set').value = found.set; showInfo(c); }
   }
   let p;
@@ -115,6 +118,7 @@ async function lookup(c, snapshot) {
     p = $('pkey').value ? await Data.prices(c, $('pkey').value) : { psa: {}, note: 'Falta la clave de precios en Configuración', date: Date.now() };
   } catch (e) { p = { psa: {}, note: e.status === 429 ? 'Sin créditos de precios por ahora. Los diarios vuelven a las 21:00' : 'No se pudo consultar el precio. ' + why(e), date: Date.now() }; }
   if (t !== token) return;
+  if (!found && p.img) { c.img = p.img; $('thumbimg').src = p.img; }
   paintPrices(p);
   if (!p.psa[8] && !p.psa[9] && !p.psa[10]) say(p.note);
   $('result').textContent = p.note + '. Ventas graduadas en dólares (PokemonPriceTracker), actualizado ' + new Date(p.date).toLocaleDateString('es-CL') + '.';
@@ -135,6 +139,19 @@ function snapshot(source, sw, sh) {
   out.getContext('2d').drawImage(source, 0, 0, out.width, out.height);
   return out;
 }
+// Miniatura de la carta (recortada de la foto) para cuando no hay imagen oficial
+function thumb(canvas, q, k) {
+  let x = canvas.width * .12, y = canvas.height * .18, w = canvas.width * .76, h = canvas.height * .64;
+  if (q) {
+    const xs = q.map(p => p.x * k), ys = q.map(p => p.y * k);
+    x = Math.max(0, Math.min(...xs)); y = Math.max(0, Math.min(...ys));
+    w = Math.min(canvas.width, Math.max(...xs)) - x; h = Math.min(canvas.height, Math.max(...ys)) - y;
+  }
+  const out = document.createElement('canvas'); out.width = 160; out.height = 223;
+  const s = Math.max(160 / w, 223 / h);
+  out.getContext('2d').drawImage(canvas, x + (w - 160 / s) / 2, y + (h - 223 / s) / 2, 160 / s, 223 / s, 0, 0, 160, 223);
+  return out.toDataURL('image/jpeg', .65);
+}
 // Huella del centro de la imagen, para saber si cambió lo que hay delante
 function signature(canvas) {
   const s = document.createElement('canvas'); s.width = 16; s.height = 22;
@@ -153,6 +170,8 @@ const same = (a, b) => !!a && !!b && a.nombre === b.nombre && a.numero === b.num
 async function identify(canvas) {
   if (busy) return;
   const url = canvas.toDataURL('image/jpeg', .85);
+  const media = $('photo').hidden ? $('video') : $('photo');
+  const mini = thumb(canvas, quad, canvas.width / (media.videoWidth || media.naturalWidth));
   if (!$('gkey').value) { say('Para escanear falta la clave de Gemini'); return; }
   busy = true; say('Identificando carta…', true);
   let wait = 2500;
@@ -162,7 +181,7 @@ async function identify(canvas) {
     if (store.get('fixed')) r.set = store.get('fixed');
     scanning();
     if (same(r, card)) return;
-    clearInfo(); fill(r); lookup(r, url);
+    clearInfo(); fill(r); lookup(r, { url, thumb: mini });
   } catch (e) { say('No pude leerla. ' + why(e)); prevSig = sig = null; wait = e.status === 429 ? 30000 : 6000; }
   finally { busy = false; nextAt = Date.now() + wait; }
 }
@@ -241,7 +260,34 @@ async function fromFile(ev) {
 }
 
 const keyOf = c => [c.nombre, c.numero, c.set].join('|');
-function remember(k, c, max) { store.set(k, JSON.stringify([c, ...store.list(k).filter(x => keyOf(x) !== keyOf(c))].slice(0, max))); }
+function remember(k, c, max) {
+  const list = store.list(k), old = list.find(x => keyOf(x) === keyOf(c));
+  const item = { ...c, img: c.img || old?.img, foto: c.foto || old?.foto };
+  store.set(k, JSON.stringify([item, ...list.filter(x => x !== old)].slice(0, max)));
+}
+
+// Cartas guardadas sin imagen: se busca la oficial de a una y se recuerda
+const missing = new Set();
+let queue = Promise.resolve();
+function findImage(c, k, tile) {
+  queue = queue.then(async () => {
+    if (!tile.isConnected || missing.has(keyOf(c))) return;
+    const found = await timeout(Data.image(c), 8000).catch(() => null);
+    if (!found) { missing.add(keyOf(c)); return; }
+    store.set(k, JSON.stringify(store.list(k).map(x => keyOf(x) === keyOf(c) ? { ...x, img: found.url } : x)));
+    c.img = found.url; paintTile(tile, c);
+  });
+}
+function paintTile(tile, c) {
+  const sources = [c.img?.replace('/high.webp', '/low.webp'), c.foto].filter(Boolean);
+  const next = () => {
+    const src = sources.shift();
+    if (!src) { tile.replaceChildren(el('b', c.nombre), el('span', [c.numero, c.set].filter(Boolean).join(' · '))); return; }
+    const img = el('img'); img.alt = [c.nombre, c.numero].filter(Boolean).join(' '); img.loading = 'lazy';
+    img.onerror = next; img.src = src; tile.replaceChildren(img);
+  };
+  next();
+}
 
 function open(name) {
   document.querySelectorAll('.page').forEach(p => { p.hidden = p.id !== 'p-' + name; });
@@ -249,15 +295,20 @@ function open(name) {
   const box = document.querySelector(`#p-${name} .list`);
   if (!box) return;
   box.textContent = '';
-  const items = store.list(name === 'mine' ? 'mine' : 'hist');
-  const add = c => {
-    const b = el('button', null, 'item');
-    b.append(el('b', c.nombre), el('span', [c.numero, c.set].filter(Boolean).join(' · ')));
-    b.onclick = () => { open(''); fill(c); lookup(c); };
-    box.append(b);
+  const k = name === 'mine' ? 'mine' : 'hist';
+  const items = store.list(k);
+  const grid = cards => {
+    const g = el('div', null, 'grid');
+    box.append(g);
+    for (const c of cards) {
+      const b = el('button', null, 'tile');
+      b.onclick = () => { open(''); fill(c); lookup(c); };
+      g.append(b); paintTile(b, c);
+      if (!c.img) findImage(c, k, b);
+    }
   };
-  if (name === 'sets') for (const set of [...new Set(items.map(c => c.set || 'Sin set'))]) { box.append(el('h3', set)); items.filter(c => (c.set || 'Sin set') === set).forEach(add); }
-  else items.forEach(add);
+  if (name === 'sets') for (const set of [...new Set(items.map(c => c.set || 'Sin set'))]) { box.append(el('h3', set)); grid(items.filter(c => (c.set || 'Sin set') === set)); }
+  else if (items.length) grid(items);
   if (!items.length) box.append(el('p', name === 'mine' ? 'Toca la ficha de una carta y luego «Guardar».' : 'Las cartas que escanees aparecerán aquí.'));
 }
 
@@ -266,6 +317,7 @@ function fromForm() {
   if (!c.nombre) { $('formmsg').textContent = 'Escribe al menos el nombre.'; $('nombre').focus(); return null; }
   c.nombre_en = card && card.nombre === c.nombre ? card.nombre_en : c.nombre;
   c.tipo = card?.tipo; c.especial = $('tipo').value;
+  if (card && card.nombre === c.nombre && card.numero === c.numero) { c.img = card.img; c.foto = card.foto; }
   return c;
 }
 

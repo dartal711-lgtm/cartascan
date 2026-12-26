@@ -68,8 +68,10 @@
     const note = !hit ? (received ? `El servicio devolvió ${received} cartas y ninguna es la ${card.numero}` : 'El servicio de precios no encontró esta carta')
       : any ? `${hit.name} · ${setOf(hit)} · ${numberOf(hit)}`
       : `Carta encontrada, sin ventas PSA (campos: ${Object.keys(hit.ebay || {}).join(', ') || 'sin datos de eBay'})`;
-    cache.set(id, { psa, note }, any ? DAY : DAY / 24);
-    return { psa, note, date: Date.now() };
+    // Imagen de respaldo, por si no hay imagen oficial
+    const img = [hit?.imageCdnUrl800, hit?.imageCdnUrl, hit?.imageUrl].find(u => typeof u === 'string' && u.startsWith('https://')) || '';
+    cache.set(id, { psa, note, img }, any ? DAY : DAY / 24);
+    return { psa, note, img, date: Date.now() };
   }
 
   async function image(card) {
@@ -80,8 +82,12 @@
     const c = cache.get(id, DAY * 30);
     if (c) return c.d;
     const base = `https://api.tcgdex.net/v2/${lang}/cards`;
-    let list = await getJSON(base + '?name=' + encodeURIComponent(name));
-    list = list.filter(x => num(x.localId) === num(card.numero) && x.image);
+    // A veces el catálogo escribe "Hoopa GX" sin guion
+    let list = [];
+    for (const n of new Set([name, name.replace(/-(GX|EX|V)\b/i, ' $1')])) {
+      list = (await getJSON(base + '?name=' + encodeURIComponent(n))).filter(x => num(x.localId) === num(card.numero) && x.image);
+      if (list.length) break;
+    }
     if (!list.length) return null;
     const full = await Promise.all(list.slice(0, 8).map(x => getJSON(`${base}/${encodeURIComponent(x.id)}`)));
     let m = full.filter(x => !total(card.numero) || String(x.set?.cardCount?.official) === total(card.numero));
