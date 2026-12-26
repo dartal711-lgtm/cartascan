@@ -24,15 +24,6 @@
     return JSON.parse(r.candidates[0].content.parts[0].text);
   }
 
-  async function dollar() {
-    const c = cache.get('usd', DAY / 4);
-    if (c) return c.d;
-    const r = await getJSON('https://mindicador.cl/api/dolar');
-    const d = { valor: r.serie[0].valor, fecha: r.serie[0].fecha.slice(0, 10) };
-    cache.set('usd', d);
-    return d;
-  }
-
   const usd = g => {
     if (!g) return null;
     for (const v of [g.smartMarketPrice && (g.smartMarketPrice.price ?? g.smartMarketPrice), g.medianPrice, g.averagePrice])
@@ -52,8 +43,9 @@
     const q = new URLSearchParams({ search: card.nombre_en || card.nombre, includeEbay: 'true', limit: '20' });
     if (card.idioma === 'ja') q.set('language', 'japanese');
     if (card.set) q.set('set', card.set);
-    const r = await getJSON('https://www.pokemonpricetracker.com/api/v2/cards?' + q, { headers: { Authorization: 'Bearer ' + key } });
-    const hit = pickPriced([].concat(r.data || []), card);
+    const ask = async () => pickPriced([].concat((await getJSON('https://www.pokemonpricetracker.com/api/v2/cards?' + q, { headers: { Authorization: 'Bearer ' + key } })).data || []), card);
+    let hit = await ask();
+    if (!hit && q.has('set')) { q.delete('set'); hit = await ask(); }
     const by = hit?.ebay?.salesByGrade || {};
     const d = { psa: { 8: usd(by.psa8), 9: usd(by.psa9), 10: usd(by.psa10) }, note: hit ? `${hit.name} · ${hit.setName} · ${hit.cardNumber}` : 'Sin coincidencia segura' };
     if (hit) cache.set(id, d);
@@ -79,5 +71,5 @@
     cache.set(id, url);
     return url;
   }
-  root.Data = { recognize, dollar, prices, image, pickPriced, num };
+  root.Data = { recognize, prices, image, pickPriced, num };
 })(typeof module === 'object' ? module.exports : window);

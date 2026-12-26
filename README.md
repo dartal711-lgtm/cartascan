@@ -6,7 +6,7 @@ App Android para escanear cartas Pokémon. El APK se compila solo y queda en **R
 - Gemini (reconocimiento): https://aistudio.google.com/apikey
 - PokemonPriceTracker (precios PSA): https://www.pokemonpricetracker.com
 
-Imágenes: TCGdex. Dólar: mindicador.cl.
+Imágenes: TCGdex. Precios en dólares.
 
 ## Archivos
 - `www/app.js` cámara, seguimiento e interfaz
