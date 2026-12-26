@@ -14,7 +14,7 @@ const store = {
   list(k) { try { return JSON.parse(localStorage.getItem(k)) || []; } catch { return []; } }
 };
 const why = e => e.status === 429 ? 'Se acabó la cuota gratis por ahora.' : [400, 401, 403].includes(e.status) ? 'Revisa la clave en Configuración.' : e.status === 404 ? 'Revisa el modelo en Configuración.' : 'Revisa tu internet.';
-const say = (t, working) => { $('status').textContent = t; $('spin').hidden = !working; };
+const say = (t, working) => { $('status').textContent = t; $('spin').hidden = !working; if ($('prices').offsetHeight) requestAnimationFrame(place); };
 const money = v => '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const scanning = () => say('Escaneando cartas…', true);
 
@@ -39,26 +39,30 @@ function setStyle(t) {
 function place() {
   const media = $('photo').hidden ? $('video') : $('photo');
   const vw = media.videoWidth || media.naturalWidth, vh = media.videoHeight || media.naturalHeight;
-  const cw = innerWidth, ch = innerHeight;
-  const top = document.querySelector('header').offsetHeight + ($('setup').hidden ? 0 : $('setup').offsetHeight + 8) + $('prices').offsetHeight + 20;
-  const bottom = ch - ($('info').hidden ? 120 : 250);
+  const cw = innerWidth, ch = innerHeight, pill = $('prices');
+  const pillTop = document.querySelector('header').offsetHeight + 10 + ($('setup').hidden ? 0 : $('setup').offsetHeight + 8);
+  pill.style.top = pillTop + 'px';
+  // Zona libre entre los precios y la ficha: el marco no sale de ahí
+  const top = pillTop + pill.offsetHeight + 10;
+  const bottom = ($('info').hidden ? document.querySelector('nav') : $('info')).getBoundingClientRect().top - 10;
   let box, q = null;
   if (quad && vw) {
     const s = (media === $('photo') ? Math.min : Math.max)(cw / vw, ch / vh);
     q = quad.map(p => ({ x: p.x * s + (cw - vw * s) / 2, y: p.y * s + (ch - vh * s) / 2 }));
     const xs = q.map(p => p.x), ys = q.map(p => p.y);
-    box = { x: Math.min(...xs) - 14, y: Math.min(...ys) - 14, r: Math.max(...xs) + 14, b: Math.max(...ys) + 14 };
+    box = { x: Math.max(6, Math.min(...xs) - 14), y: Math.max(top, Math.min(...ys) - 14), r: Math.min(cw - 6, Math.max(...xs) + 14), b: Math.min(bottom, Math.max(...ys) + 14) };
   } else {
     const h = Math.max(160, bottom - top), w = Math.min(cw * .74, h / 1.4);
     box = { x: (cw - w) / 2, y: top + (h - w * 1.4) / 2, r: (cw + w) / 2, b: top + (h + w * 1.4) / 2 };
   }
-  Object.assign($('frame').style, { left: box.x + 'px', top: box.y + 'px', width: box.r - box.x + 'px', height: box.b - box.y + 'px' });
-  $('prices').style.top = Math.max(top - $('prices').offsetHeight - 10, box.y - $('prices').offsetHeight - 12) + 'px';
-  $('statusbox').style.top = Math.min(box.b, bottom) + 'px';
+  Object.assign($('frame').style, { left: box.x + 'px', top: box.y + 'px', width: box.r - box.x + 'px', height: Math.max(0, box.b - box.y) + 'px' });
+  $('statusbox').style.top = bottom - $('statusbox').offsetHeight / 2 - 4 + 'px';
   const bars = q && $('barTop').dataset.on;
   $('barTop').hidden = $('barBot').hidden = !bars;
   if (!bars) return;
   const h = homography(W, H, q), at = (x, y) => project(h, x, y);
+  // Si la carta está muy cerca, las barras quedarían bajo los paneles: se ocultan
+  if (at(W / 2, -BT).y < top - 12 || at(W / 2, H + BB).y > bottom + 12) { $('barTop').hidden = $('barBot').hidden = true; return; }
   for (const [id, y0, bh] of [['barTop', -BT, BT], ['barBot', H, BB]]) {
     $(id).style.width = W + 'px'; $(id).style.height = bh + 'px';
     $(id).style.transform = css(homography(W, bh, [at(0, y0), at(W, y0), at(W, y0 + bh), at(0, y0 + bh)]));
@@ -97,18 +101,22 @@ async function lookup(c, snapshot) {
   card = c; setStyle(c.especial || c.tipo); showInfo(c); paintPrices(null, true);
   if (snapshot) $('thumbimg').src = snapshot; else $('thumbimg').removeAttribute('src');
   $('result').textContent = 'Buscando…'; $('links').textContent = ''; place();
-  Data.image(c).catch(() => null).then(url => {
-    if (t !== token || !url) return;
+  // Primero la imagen: también entrega el nombre del set para buscar el precio
+  const found = await Data.image(c).catch(() => null);
+  if (t !== token) return;
+  if (found) {
     const img = new Image();
-    img.onload = () => { if (t === token) $('thumbimg').src = url; };
-    img.src = url;
-  });
+    img.onload = () => { if (t === token) $('thumbimg').src = found.url; };
+    img.src = found.url;
+    if (!c.set && found.set) { c.set = found.set; $('set').value = found.set; showInfo(c); }
+  }
   let p;
   try {
     p = $('pkey').value ? await Data.prices(c, $('pkey').value) : { psa: {}, note: 'Falta la clave de precios en Configuración', date: Date.now() };
   } catch (e) { p = { psa: {}, note: 'No se pudo consultar el precio. ' + why(e), date: Date.now() }; }
   if (t !== token) return;
   paintPrices(p);
+  if (!p.psa[8] && !p.psa[9] && !p.psa[10]) say(p.note);
   $('result').textContent = p.note + '. Ventas graduadas en dólares (PokemonPriceTracker), actualizado ' + new Date(p.date).toLocaleDateString('es-CL') + '.';
   const name = [c.nombre_en || c.nombre, c.numero, c.set].filter(Boolean).join(' ');
   $('links').textContent = '';

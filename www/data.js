@@ -24,39 +24,60 @@
     return JSON.parse(r.candidates[0].content.parts[0].text);
   }
 
+  const amount = v => {
+    if (v && typeof v === 'object') v = v.price ?? v.value ?? v.amount;
+    const n = Number(v);
+    return n > 0 ? n : null;
+  };
   const usd = g => {
     if (!g) return null;
-    for (const v of [g.smartMarketPrice && (g.smartMarketPrice.price ?? g.smartMarketPrice), g.medianPrice, g.averagePrice])
-      if (typeof v === 'number' && v > 0) return v;
+    for (const k of ['smartMarketPrice', 'medianPrice', 'marketPrice7Day', 'averagePrice', 'avg']) if (amount(g[k])) return amount(g[k]);
     return null;
   };
+  // El servicio puede nombrar los campos de distintas formas
+  const numberOf = x => x.cardNumber ?? x.number ?? x.localId ?? '';
+  const setOf = x => x.setName ?? (x.set && x.set.name) ?? x.set ?? '';
   function pickPriced(list, card) {
-    let m = list.filter(x => num(x.cardNumber) === num(card.numero) && (!total(card.numero) || !total(x.cardNumber) || total(x.cardNumber) === total(card.numero)));
-    if (m.length > 1) m = m.filter(x => setMatches(x.setName, card.set));
+    let m = list.filter(x => num(numberOf(x)) === num(card.numero) && (!total(card.numero) || !total(numberOf(x)) || total(numberOf(x)) === total(card.numero)));
+    if (m.length > 1) m = m.filter(x => setMatches(setOf(x), card.set));
     return m.length === 1 ? m[0] : null;
   }
+  function grades(hit) {
+    const by = hit?.ebay?.salesByGrade || hit?.ebay?.grades || hit?.ebay || {};
+    const flat = Object.fromEntries(Object.entries(by).map(([k, v]) => [k.toLowerCase().replace(/[\s_-]/g, ''), v]));
+    return { 8: usd(flat.psa8), 9: usd(flat.psa9), 10: usd(flat.psa10) };
+  }
   async function prices(card, key) {
-    const id = 'p:' + [card.nombre_en || card.nombre, card.numero, card.set, card.idioma, card.variante].map(norm).join('|');
+    const id = 'p2:' + [card.nombre_en || card.nombre, card.numero, card.set, card.idioma, card.variante].map(norm).join('|');
     const c = cache.get(id, DAY);
     if (c) return { ...c.d, date: c.t };
     if (!card.numero) return { psa: {}, note: 'Falta el número de la carta', date: Date.now() };
-    const q = new URLSearchParams({ search: card.nombre_en || card.nombre, includeEbay: 'true', limit: '20' });
-    if (card.idioma === 'ja') q.set('language', 'japanese');
-    if (card.set) q.set('set', card.set);
-    const ask = async () => pickPriced([].concat((await getJSON('https://www.pokemonpricetracker.com/api/v2/cards?' + q, { headers: { Authorization: 'Bearer ' + key } })).data || []), card);
-    let hit = await ask();
-    if (!hit && q.has('set')) { q.delete('set'); hit = await ask(); }
-    const by = hit?.ebay?.salesByGrade || {};
-    const d = { psa: { 8: usd(by.psa8), 9: usd(by.psa9), 10: usd(by.psa10) }, note: hit ? `${hit.name} · ${hit.setName} · ${hit.cardNumber}` : 'Sin coincidencia segura' };
-    if (hit) cache.set(id, d);
-    return { ...d, date: Date.now() };
+    const name = card.nombre_en || card.nombre;
+    const tries = [[name, card.set], [name, ''], [name.replace(/\s+(ex|gx|v|vmax|vstar)$/i, ''), card.set]];
+    let hit = null, received = 0;
+    for (const [search, set] of tries) {
+      const q = new URLSearchParams({ search, includeEbay: 'true', limit: '20' });
+      if (card.idioma === 'ja') q.set('language', 'japanese');
+      if (set) q.set('set', set);
+      const r = await getJSON('https://www.pokemonpricetracker.com/api/v2/cards?' + q, { headers: { Authorization: 'Bearer ' + key } });
+      const list = [].concat(r.data || r.cards || []);
+      received = Math.max(received, list.length);
+      hit = pickPriced(list, card);
+      if (hit) break;
+    }
+    const psa = grades(hit), any = psa[8] || psa[9] || psa[10];
+    const note = !hit ? (received ? `El servicio devolvió ${received} cartas y ninguna es la ${card.numero}` : 'El servicio de precios no encontró esta carta')
+      : any ? `${hit.name} · ${setOf(hit)} · ${numberOf(hit)}`
+      : `Carta encontrada, sin ventas PSA (campos: ${Object.keys(hit.ebay || {}).join(', ') || 'sin datos de eBay'})`;
+    if (any) cache.set(id, { psa, note });
+    return { psa, note, date: Date.now() };
   }
 
   async function image(card) {
     const lang = ['en', 'es', 'ja', 'fr', 'de', 'it', 'pt'].includes(card.idioma) ? card.idioma : 'en';
     const name = lang === 'en' ? card.nombre_en || card.nombre : card.nombre;
     if (!name || !card.numero) return null;
-    const id = 'i:' + [lang, name, card.numero, card.set].map(norm).join('|');
+    const id = 'i2:' + [lang, name, card.numero, card.set].map(norm).join('|');
     const c = cache.get(id, DAY * 30);
     if (c) return c.d;
     const base = `https://api.tcgdex.net/v2/${lang}/cards`;
@@ -67,9 +88,9 @@
     let m = full.filter(x => !total(card.numero) || String(x.set?.cardCount?.official) === total(card.numero));
     if (m.length > 1) m = m.filter(x => setMatches(x.set?.name, card.set));
     if (m.length !== 1) return null;
-    const url = m[0].image + '/high.webp';
-    cache.set(id, url);
-    return url;
+    const found = { url: m[0].image + '/high.webp', set: m[0].set?.name || '' };
+    cache.set(id, found);
+    return found;
   }
   root.Data = { recognize, prices, image, pickPriced, num };
 })(typeof module === 'object' ? module.exports : window);
