@@ -3,7 +3,7 @@
   const DAY = 864e5;
   const cache = {
     get(k, max) { try { const v = JSON.parse(localStorage.getItem('c:' + k)); return v && Date.now() - v.t < max ? v : null; } catch { return null; } },
-    set(k, d) { try { localStorage.setItem('c:' + k, JSON.stringify({ t: Date.now(), d })); } catch {} }
+    set(k, d, life = DAY * 30) { try { localStorage.setItem('c:' + k, JSON.stringify({ t: Date.now(), until: Date.now() + life, d })); } catch {} }
   };
   async function getJSON(url, opts) {
     const r = await fetch(url, opts);
@@ -48,17 +48,16 @@
     return { 8: usd(flat.psa8), 9: usd(flat.psa9), 10: usd(flat.psa10) };
   }
   async function prices(card, key) {
-    const id = 'p2:' + [card.nombre_en || card.nombre, card.numero, card.set, card.idioma, card.variante].map(norm).join('|');
+    const id = 'p3:' + [card.nombre_en || card.nombre, card.numero, card.set, card.idioma, card.variante].map(norm).join('|');
     const c = cache.get(id, DAY);
-    if (c) return { ...c.d, date: c.t };
+    if (c && Date.now() < c.until) return { ...c.d, date: c.t };
     if (!card.numero) return { psa: {}, note: 'Falta el número de la carta', date: Date.now() };
+    // Cada carta pedida cuesta créditos (se cobra el "limit"), así que se pide lo mínimo
     const name = card.nombre_en || card.nombre;
-    const tries = [[name, card.set], [name, ''], [name.replace(/\s+(ex|gx|v|vmax|vstar)$/i, ''), card.set]];
     let hit = null, received = 0;
-    for (const [search, set] of tries) {
-      const q = new URLSearchParams({ search, includeEbay: 'true', limit: '20' });
+    for (const [search, limit] of [[name + ' ' + card.numero, '3'], [(name + ' ' + (card.set || '')).trim(), '5']]) {
+      const q = new URLSearchParams({ search, includeEbay: 'true', limit });
       if (card.idioma === 'ja') q.set('language', 'japanese');
-      if (set) q.set('set', set);
       const r = await getJSON('https://www.pokemonpricetracker.com/api/v2/cards?' + q, { headers: { Authorization: 'Bearer ' + key } });
       const list = [].concat(r.data || r.cards || []);
       received = Math.max(received, list.length);
@@ -69,7 +68,7 @@
     const note = !hit ? (received ? `El servicio devolvió ${received} cartas y ninguna es la ${card.numero}` : 'El servicio de precios no encontró esta carta')
       : any ? `${hit.name} · ${setOf(hit)} · ${numberOf(hit)}`
       : `Carta encontrada, sin ventas PSA (campos: ${Object.keys(hit.ebay || {}).join(', ') || 'sin datos de eBay'})`;
-    if (any) cache.set(id, { psa, note });
+    cache.set(id, { psa, note }, any ? DAY : DAY / 24);
     return { psa, note, date: Date.now() };
   }
 

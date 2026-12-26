@@ -113,7 +113,7 @@ async function lookup(c, snapshot) {
   let p;
   try {
     p = $('pkey').value ? await Data.prices(c, $('pkey').value) : { psa: {}, note: 'Falta la clave de precios en Configuración', date: Date.now() };
-  } catch (e) { p = { psa: {}, note: 'No se pudo consultar el precio. ' + why(e), date: Date.now() }; }
+  } catch (e) { p = { psa: {}, note: e.status === 429 ? 'Sin créditos de precios por ahora. Los diarios vuelven a las 21:00' : 'No se pudo consultar el precio. ' + why(e), date: Date.now() }; }
   if (t !== token) return;
   paintPrices(p);
   if (!p.psa[8] && !p.psa[9] && !p.psa[10]) say(p.note);
